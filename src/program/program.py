@@ -265,9 +265,10 @@ class Program(threading.Thread):
 
         self.scheduler_manager.start()
 
+        # Set initialized before starting the thread so run() does not exit immediately.
+        self.initialized = True
         super().start()
         logger.success("Riven is running!")
-        self.initialized = True
 
     def display_top_allocators(
         self,
@@ -381,6 +382,7 @@ class Program(threading.Thread):
     def stop(self):
         if not self.initialized:
             return
+        self.initialized = False
 
         self.scheduler_manager.stop()
 
