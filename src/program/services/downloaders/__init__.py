@@ -56,13 +56,20 @@ def _filter_movie_candidates(
         return title_matches or same_year
 
     if any(c[1].year for c in candidates):
-        return [
+        adjacent_year = [
             c
             for c in candidates
             if c[1].year is not None
             and abs(c[1].year - year) == 1
             and title
             and title_match(title, c[1].parsed_title)
+        ]
+        if adjacent_year:
+            return adjacent_year
+        return [
+            c
+            for c in candidates
+            if c[1].year is None and title and title_match(title, c[1].parsed_title)
         ]
 
     if title:

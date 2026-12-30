@@ -148,6 +148,27 @@ def test_only_matching_file_without_download_url_returns_none():
     assert pick_movie_file(files, 2020, "Alpha Movie") is None
 
 
+def test_mixed_dated_and_undated_keeps_title_matching_undated_file():
+    files = [
+        _file("Other.Movie.2010.1080p.BluRay.mkv", 12_000_000_000),
+        _file("Alpha.Movie.1080p.BluRay.mkv", 10_000_000_000),
+    ]
+
+    picked = pick_movie_file(files, 2020, "Alpha Movie")
+
+    assert picked is not None
+    assert picked[0].filename == "Alpha.Movie.1080p.BluRay.mkv"
+
+
+def test_mixed_dated_and_undated_without_download_url_returns_none():
+    files = [
+        _file("Other.Movie.2010.1080p.BluRay.mkv", 12_000_000_000),
+        _file("Alpha.Movie.1080p.BluRay.mkv", 10_000_000_000, download_url=None),
+    ]
+
+    assert pick_movie_file(files, 2020, "Alpha Movie") is None
+
+
 def test_single_movie_file_is_returned():
     files = [_file("Inception.2010.1080p.BluRay.mkv", 14_000_000_000)]
 
