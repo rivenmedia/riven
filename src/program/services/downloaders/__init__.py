@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from loguru import logger
-from RTN import ParsedData
+from RTN import ParsedData, title_match
 
 from program.media.item import (
     Episode,
@@ -35,6 +35,47 @@ from program.core.runner import MediaItemGenerator, Runner, RunnerResult
 from .realdebrid import RealDebridDownloader
 from .debridlink import DebridLinkDownloader
 from .alldebrid import AllDebridDownloader
+
+
+def pick_movie_file(
+    files: list[DebridFile],
+    year: int | None,
+    title: str | None,
+) -> tuple[DebridFile, ParsedData] | None:
+    """Select the file matching a movie from a multi-file container.
+
+    Multi-movie packs and torrents containing bonus extras otherwise overwrite
+    earlier matches in iteration order and leave the last movie-like file linked.
+    Prefer year matches, reject packs whose dated entries are all other years,
+    fall back to title matching when no candidate carries a year, and pick the
+    largest matching file.
+    """
+    candidates: list[tuple[DebridFile, ParsedData]] = []
+    for file in files:
+        if not file.filename:
+            continue
+        try:
+            file_data = parse_filename(file.filename)
+        except Exception:
+            continue
+        if file_data.type == "movie":
+            candidates.append((file, file_data))
+
+    if len(candidates) > 1:
+        same_year = [c for c in candidates if year and c[1].year == year]
+        if same_year:
+            candidates = same_year
+        elif any(c[1].year for c in candidates):
+            return None
+        elif title:
+            candidates = [
+                c for c in candidates if title_match(title, c[1].parsed_title)
+            ]
+
+    if not candidates:
+        return None
+
+    return max(candidates, key=lambda c: c[0].filesize)
 
 
 class Downloader(Runner[None, DownloaderBase]):
@@ -360,6 +401,24 @@ class Downloader(Runner[None, DownloaderBase]):
 
             found = False
             files = download_result.container.files
+
+            if isinstance(item, Movie):
+                year = item.aired_at.year if item.aired_at else item.year
+                picked = pick_movie_file(files, year, item.title)
+                if not picked:
+                    logger.debug(
+                        f"No matching movie file for {item.log_string} ({year}) in {download_result.info.name}"
+                    )
+                    return False
+                file, file_data = picked
+                self._update_attributes(
+                    item,
+                    file,
+                    download_result,
+                    service,
+                    file_data,
+                )
+                return True
 
             # Track episodes we've already processed to avoid duplicates
             if processed_episode_ids is None:
