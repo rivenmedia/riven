@@ -349,11 +349,16 @@ class Program(threading.Thread):
                 event.overrides,
             )
 
+            if not self.initialized:
+                break
+
             next_service = processed_event.service
             items_to_submit = processed_event.related_media_items
 
             if items_to_submit:
                 for item_to_submit in items_to_submit:
+                    if not self.initialized:
+                        break
                     if not next_service:
                         self.em.add_event_to_queue(
                             Event(
@@ -386,7 +391,11 @@ class Program(threading.Thread):
 
         self.scheduler_manager.stop()
 
+        if self.is_alive() and threading.current_thread() is not self:
+            self.join()
+
         if self.services:
+            self.em.shutdown_executor(self.services.filesystem, wait=True)
             self.services.filesystem.close()
 
         logger.log("PROGRAM", "Riven has been stopped.")

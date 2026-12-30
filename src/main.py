@@ -148,7 +148,9 @@ server = Server(config=config)
 with server.run_in_thread():
     try:
         di[Program].start()
-        di[Program].run()
+        # Keep the Program worker thread as the single event consumer.
+        if di[Program].is_alive():
+            di[Program].join()
     except Exception:
         logger.exception("Error in main thread")
     finally:

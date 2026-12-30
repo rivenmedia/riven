@@ -76,24 +76,41 @@ class EventManager:
 
         service_name = service_cls.__class__.__name__
 
-        for service_executor in self._executors:
-            if service_executor.service_name == service_name:
-                logger.debug(f"Executor for {service_name} found.")
+        with self.mutex:
+            for service_executor in self._executors:
+                if service_executor.service_name == service_name:
+                    logger.debug(f"Executor for {service_name} found.")
 
-                return service_executor.executor
+                    return service_executor.executor
 
-        _executor = ThreadPoolExecutor(
-            thread_name_prefix=service_name,
-            max_workers=1,
-        )
+            _executor = ThreadPoolExecutor(
+                thread_name_prefix=service_name,
+                max_workers=1,
+            )
 
-        self._executors.append(
-            ServiceExecutor(service_name=service_name, executor=_executor)
-        )
+            self._executors.append(
+                ServiceExecutor(service_name=service_name, executor=_executor)
+            )
 
         logger.debug(f"Created executor for {service_name}")
 
         return _executor
+
+    def shutdown_executor(self, service_cls: Service, wait: bool = True) -> None:
+        """Shut down and remove the executor for the given service if present."""
+
+        service_name = service_cls.__class__.__name__
+        executor: ThreadPoolExecutor | None = None
+
+        with self.mutex:
+            for service_executor in self._executors:
+                if service_executor.service_name == service_name:
+                    executor = service_executor.executor
+                    self._executors.remove(service_executor)
+                    break
+
+        if executor is not None:
+            executor.shutdown(wait=wait)
 
     def _process_future(self, future_with_event: FutureWithEvent, service: Service):
         """
