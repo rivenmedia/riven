@@ -37,6 +37,40 @@ from .debridlink import DebridLinkDownloader
 from .alldebrid import AllDebridDownloader
 
 
+def _filter_movie_candidates(
+    candidates: list[tuple[DebridFile, ParsedData]],
+    year: int | None,
+    title: str | None,
+) -> list[tuple[DebridFile, ParsedData]]:
+    """Narrow multiple movie candidates by year tolerance and title."""
+    if not year:
+        if title:
+            return [c for c in candidates if title_match(title, c[1].parsed_title)]
+        return candidates
+
+    same_year = [c for c in candidates if c[1].year == year]
+    if same_year:
+        title_matches = [
+            c for c in same_year if title and title_match(title, c[1].parsed_title)
+        ]
+        return title_matches or same_year
+
+    if any(c[1].year for c in candidates):
+        return [
+            c
+            for c in candidates
+            if c[1].year is not None
+            and abs(c[1].year - year) == 1
+            and title
+            and title_match(title, c[1].parsed_title)
+        ]
+
+    if title:
+        return [c for c in candidates if title_match(title, c[1].parsed_title)]
+
+    return candidates
+
+
 def pick_movie_file(
     files: list[DebridFile],
     year: int | None,
@@ -46,9 +80,10 @@ def pick_movie_file(
 
     Multi-movie packs and torrents containing bonus extras otherwise overwrite
     earlier matches in iteration order and leave the last movie-like file linked.
-    Prefer year matches, reject packs whose dated entries are all other years,
-    fall back to title matching when no candidate carries a year, and pick the
-    largest matching file.
+    Prefer exact year matches (narrowed by title when available), then
+    title-compatible ±1 year matches, reject dated packs that do not match a
+    known year, fall back to title matching when the year is unknown or absent
+    from candidates, require a download URL, and pick the largest match.
     """
     candidates: list[tuple[DebridFile, ParsedData]] = []
     for file in files:
@@ -62,15 +97,14 @@ def pick_movie_file(
             candidates.append((file, file_data))
 
     if len(candidates) > 1:
-        same_year = [c for c in candidates if year and c[1].year == year]
-        if same_year:
-            candidates = same_year
-        elif any(c[1].year for c in candidates):
-            return None
-        elif title:
-            candidates = [
-                c for c in candidates if title_match(title, c[1].parsed_title)
-            ]
+        candidates = _filter_movie_candidates(candidates, year, title)
+
+    if not candidates:
+        return None
+
+    # Keep only files that can create a filesystem entry; filter after year/title
+    # matching so a URL-less match does not expose an unrelated file as sole choice.
+    candidates = [c for c in candidates if c[0].download_url]
 
     if not candidates:
         return None
